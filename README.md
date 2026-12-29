@@ -1,5 +1,7 @@
 # PlateAudit
 
+**English** | [简体中文](README.zh-CN.md)
+
 **A read-only, offline consistency check for plate-shaped experimental data.** Compare what was planned, what was recorded as executed, and what was actually observed before interpreting measurements. No model API, network, instrument access or external runtime packages.
 
 A normal table join can silently attach a plausible reading to the wrong plate. PlateAudit joins by normalized identities, reports both sides of a mismatch, and includes input-row evidence and file SHA-256 hashes. It never fixes, remaps or modifies the source records.
@@ -94,7 +96,7 @@ The audit checks consistency against supplied data, not truthfulness of those da
 python -m unittest discover -s tests -v
 ```
 
-The suite covers normalized aliases, cross-plate/run isolation, multichannel/index observations, duplicate records, missing receipts, failed/skipped status, incorrect sample IDs, blanks versus zeros, malformed inputs, wrong-plate evidence the real CLI exit codes/read-only contract, HTML geometry and cross-plate isolation, evidence links, report determinism, escaping untrusted input, independent wide-import identity, exact raw-cell locators, manifest conflicts and no-overwrite output behavior. Local verification was on Python 3.12; CI is configured for 3.10–3.13.
+The suite covers normalized aliases, cross-plate/run isolation, multichannel/index observations, duplicate records, missing receipts, failed/skipped status, incorrect sample IDs, blanks versus zeros, malformed inputs, wrong-plate evidence, the real CLI exit codes/read-only contract, HTML geometry and cross-plate isolation, evidence links, report determinism, escaping untrusted input, independent wide-import identity, exact raw-cell locators, manifest conflicts and no-overwrite output behavior. Local verification was on Python 3.12; CI is configured for 3.10–3.13.
 
 ## Related projects
 

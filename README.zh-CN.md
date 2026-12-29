@@ -1,0 +1,107 @@
+# PlateAudit
+
+[English](README.md) | **简体中文**
+
+**面向孔板实验数据的只读、离线一致性检查工具。** 在解读测量结果之前，核对实验计划、实际执行记录和观测数据。不调用模型 API、不联网、不连接仪器，也没有第三方运行时依赖。
+
+普通的表连接操作可能把数值合理的读数悄悄归到错误的孔板。PlateAudit 按规范化标识符关联数据，同时报告不匹配的两侧记录，并提供原始输入行证据及文件 SHA-256 哈希。它不会自动修复、重新映射或修改源记录。
+
+## 快速开始
+
+需要 Python 3.10 或更高版本。在仓库根目录直接运行，无须安装：
+
+```bash
+python -m plateaudit --plan examples/clean/plan.csv --execution examples/clean/execution.csv --observed examples/clean/observed.csv
+# PlateAudit: clean (0 findings)
+python -m plateaudit --plan examples/wrong-plate/plan.csv --execution examples/wrong-plate/execution.csv --observed examples/wrong-plate/observed.csv
+# 报告 missing_read、unplanned_read、read_after_skipped 和样本标识不一致
+```
+
+添加 `--format json` 可获得机器可读结果；使用 `--plate-size 384` 可指定 384 孔板坐标。退出码：**0** 未发现不一致；**1** 发现对账问题；**2** 输入格式错误或命令参数无效。退出码 0 仅表示本次对账一致，**并不**证明实验成功、仪器已校准或数据具有科学有效性。明确跳过且没有读数的孔位可以是一致的；执行失败的孔位始终会被报告。
+
+也可以在克隆或解压的项目目录中运行 `python -m pip install .`，随后使用 `plateaudit` 命令。当前版本尚未发布到 PyPI。
+
+## 可视化报告
+
+生成独立的 HTML 报告（下列示例预期返回退出码 1）：
+
+```bash
+python -m plateaudit --plan examples/wrong-plate/plan.csv --execution examples/wrong-plate/execution.csv --observed examples/wrong-plate/observed.csv --format html > report.html
+```
+
+在浏览器打开 `report.html`。按 Run 与 Plate 分组生成对应尺寸的孔板图，明确区分**存在问题**、**未发现问题**、**已跳过**和**无数据**四种状态。点击有记录的孔位，可跳转到逐行显示计划、执行记录、观测读数、问题代码及证据的表格。报告汇总问题数量和输入文件的 SHA-256 指纹。
+
+不使用 JavaScript、外部字体、跟踪分析或其他网络资源，所有源记录文本均进行 HTML 转义。HTML 包含原始样本和数值字段，请保存在本地，或仅向经过授权的人员分享。原有文本、JSON v1 格式以及退出码保持不变。
+
+## 宽表 CSV 导入与原始单元格溯源
+
+如果数据采用宽表格式（每个孔位一行，多个显式映射的测量列），请在对账**之前**进行规范化。导入器不会读取计划或执行记录：观测数据的 Run 和 Plate 标识必须来自导出文件本身，或独立获取的 manifest（清单）值。不要从实验计划复制这些标识来强行匹配文件。
+
+```bash
+python -m plateaudit normalize-wide --input examples/wide/source.csv --manifest examples/wide/manifest.json --out-dir imported
+python -m plateaudit --plan examples/wrong-plate/plan.csv --execution examples/wrong-plate/execution.csv --observed imported/observed.csv --format html > report.html
+# 预期退出码为 1：实际数据来自 P2，而非计划中的 P1。
+```
+
+新输出目录包含 `observed.csv`（兼容现有对账功能）和 `provenance.json`（来源追踪文件）。导入器在创建目录之前验证完整输入，且不会覆盖现有输出路径。输入文件保持不变；溯源信息有误或文件写入失败均返回 2，而非成功。若写入失败，请先检查可能产生的部分文件，再使用新的输出路径。
+
+### Manifest 数据契约（`plateaudit.wide-import.v1`）
+
+- `plate_size`：96 或 384；`well_column`：源文件中对应井位的准确列名。
+- `identity`：`run_id` 和 `plate_id` 都必须指定 `{"column": "header"}`、`{"value": "independent identifier"}`，或同时指定两者（每条记录中必须一致）。缺失或冲突的标识将被拒绝，不自动推断、猜测或从计划填充。
+- `measurements`：明确列出 `{"column": "header", "channel": "x", "read_index": 1}`。源列与 channel/read_index 组合均必须唯一。包括零值和空白在内的所有测量值均保留，按原始列顺序处理。
+- 可选 `sample_column`：独立观测的样本标识。缺少该字段或值为空时，规范化后的样本标识保持空白。
+- 可选 `ignore_columns`：明确列出不导入的列。每个源文件列必须且只能分配一次，避免静默丢弃未映射的测量值。
+
+来源追踪文件使用 `plateaudit.import-provenance.v1` 模式，通过 SHA-256 精确标识原始文件、manifest 和规范化文件的字节内容。规范化 CSV 中每条记录的结束行关联到原始数据记录号（从 1 开始，不包含表头）、原始物理记录结束行、原始孔位、原始列名、从 1 开始的列号，以及 Run/Plate 标识的来源（导出文件或独立清单值）。跨越多行的源记录使用其物理结束行定位，而非逻辑记录编号。使用这些关联之前，请验证规范化文件的 SHA-256；现有 JSON v1 对账功能不会自动载入该来源追踪文件。
+
+这是显式配置的通用适配器，而非针对某种专有仪器格式的解析器。它无法证明原始数据或清单本身真实，因此独立标识与严谨的来源追踪仍然十分重要。
+
+## 三类输入数据契约
+
+所有文件均为 UTF-8 CSV（可含 BOM），具备表头，每条记录对应一行。所有示例都是虚构数据。
+
+| 文件 | 必填列 | 主键 |
+| --- | --- | --- |
+| Plan（实验计划） | run_id, plate_id, well, sample_id, channel, read_index | run_id + plate_id + well + channel + read_index |
+| Execution（执行记录） | run_id, plate_id, well, sample_id, status | run_id + plate_id + well |
+| Observed（观测数据） | run_id, plate_id, well, channel, read_index, value | run_id + plate_id + well + channel + read_index |
+
+- 除孔位标签及读数序号之外，标识符区分大小写，且必须是非空、无首尾空白的可打印字符串。孔位坐标校验后进行规范化：A1、a01、A01 等价；read_index 为正整数，1 与 01 也等价。
+- 每次对账使用统一孔板规格：96 孔（A–H，1–12），或者 384 孔（A–P，1–24）。其他规格需要未来的适配器支持。
+- Plan 定义预期测量。同一孔位可以包含多个测量通道或读数序号，但必须具有一致的样本 ID。
+- Execution 要求每个孔位一条最终执行回执：success（成功）、skipped（跳过）或 failed（失败）。缺少回执并不等于跳过。如存在重试，应在上游合并为一条最终记录。
+- Observed 中的 value 为有限十进制数或空白，不进行插补。可选的 `sample_id` 缺失时，表示无法独立核对观测样本。额外列将被忽略。行结构错误、无效坐标或非法数值会产生输入错误，而非返回部分成功。
+
+在虚构的错板示例中，P1 和 P2 均有 A01 孔，但 x 通道读数被归到了错误孔板。尽管数值看起来合理，报告仍会指出 P1 缺失的预期读数和 P2 未计划的读数。
+
+## 对账报告
+
+`plateaudit.report.v1` 包含 status、issue_count、plate_size、每个输入文件的名称/哈希/记录数量，以及稳定排序的 issues 数组。每条发现包含问题代码、规范化标识、说明及来源证据（输入角色、原始孔位标签、CSV 记录的物理结束行。含换行符的带引号字段可能跨越多行）。输入文件始终保持不变。规范化后发生重复的键会被报告，而非随意选取其中一行。
+
+| 问题代码 | 含义 |
+| --- | --- |
+| duplicate_plan / duplicate_execution / duplicate_observed | 同一规范化标识出现多次。 |
+| inconsistent_plan_sample | 同一孔位的不同通道或读数序号对应的计划样本不一致。 |
+| missing_receipt / unplanned_execution | 缺少最终执行回执，或存在非计划的执行记录。 |
+| execution_failed / execution_sample_mismatch | 执行失败或执行样本不一致。 |
+| missing_read / unplanned_read | 执行成功但缺少预期读数，或出现未计划的读数。 |
+| read_without_receipt / read_after_skipped / read_after_failed | 观测数据没有有效的成功执行回执。 |
+| blank_read | 数值缺失，与真实零值不同。 |
+| observed_sample_mismatch / observed_execution_mismatch | 观测样本 ID 与计划或执行记录不一致。 |
+
+本工具检查供给数据之间的一致性，而非证明数据真实性。如果孔板在所有记录中被一致地错误标记，且没有独立标识证据，则无法检测。它不推断孔板旋转，不自动纠正名称，不认证仪器，不处理厂商专有导出文件，也不评估临床或生物学有效性。报告含有标识符，应与源记录同等谨慎地处理。对于下游自动化，推荐使用 JSON 输出；在作出决策前务必检查问题报告。
+
+## 开发与测试
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+测试覆盖孔位别名规范化、跨孔板与 Run 隔离、多通道/多次观测、重复记录、缺少回执、失败/跳过状态、样本错配、空白与零值区分、非法输入、错板证据、真实 CLI 的退出码与只读契约、HTML 孔板几何与多板隔离、证据链接、输出确定性、不可信文本转义、宽表导入的独立标识、原始单元格定位、清单冲突和禁止覆盖输出。当前在 Python 3.12 完成本地验证，CI 配置覆盖 Python 3.10–3.13。
+
+## 相关项目
+
+[PlatePlan](https://github.com/jensenlab/PlatePlan) 和 [PlateEditor](https://github.com/vindelorme/PlateEditor) 专注孔板布局及数据处理。[MTPHandler](https://github.com/FAIRChemistry/MTPHandler) 和 [Parsley](https://github.com/ec363/parsleyapp) 专注数据解析与丰富。PlateAudit 的重点是计划、执行和观测数据的三方一致性检查，可与这些工具的规范化数据配合使用。本项目未捆绑这些项目的代码或数据。
+
+这是一个使用 AI 辅助开发的早期独立项目，仅包含虚构示例。未声称经过真实仪器或实验性能的人工验证。采用 [MIT 许可证](LICENSE)。
