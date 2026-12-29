@@ -191,13 +191,19 @@ def reconcile(plan: list[Row], execution: list[Row], observed: list[Row]):
                                         x["code"], tuple((e["source"], e["line"]) for e in x["evidence"])))
 
 
-def audit(plan_path: Path, execution_path: Path, observed_path: Path, plate_size: int = 96):
+def audit_with_rows(plan_path: Path, execution_path: Path, observed_path: Path, plate_size: int = 96):
+    """Read inputs once and return an audit report plus its normalized rows."""
     tables, provenance = {}, {}
     for role, path in zip(REQUIRED, (plan_path, execution_path, observed_path)):
         tables[role], provenance[role] = read_table(Path(path), role, plate_size)
     if not tables["plan"]:
         raise InputError("plan must contain at least one expected measurement")
     issues = reconcile(tables["plan"], tables["execution"], tables["observed"])
-    return {"schema": "plateaudit.report.v1", "plate_size": plate_size,
-            "status": "findings" if issues else "clean", "issue_count": len(issues),
-            "inputs": provenance, "issues": issues}
+    return ({"schema": "plateaudit.report.v1", "plate_size": plate_size,
+             "status": "findings" if issues else "clean", "issue_count": len(issues),
+             "inputs": provenance, "issues": issues}, tables)
+
+
+def audit(plan_path: Path, execution_path: Path, observed_path: Path, plate_size: int = 96):
+    """Return the stable v1 report without including the parsed input data."""
+    return audit_with_rows(plan_path, execution_path, observed_path, plate_size)[0]

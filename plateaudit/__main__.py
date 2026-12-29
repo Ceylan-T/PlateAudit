@@ -4,7 +4,7 @@ import json
 import sys
 
 from . import __version__
-from .audit import SHAPES, InputError, audit
+from .audit import SHAPES, InputError, audit_with_rows
 
 
 def main(argv=None):
@@ -14,15 +14,18 @@ def main(argv=None):
     p.add_argument("--execution", required=True)
     p.add_argument("--observed", required=True)
     p.add_argument("--plate-size", type=int, choices=SHAPES, default=96)
-    p.add_argument("--format", choices=("json", "text"), default="text")
+    p.add_argument("--format", choices=("json", "text", "html"), default="text")
     args = p.parse_args(argv)
     try:
-        report = audit(args.plan, args.execution, args.observed, args.plate_size)
+        report, tables = audit_with_rows(args.plan, args.execution, args.observed, args.plate_size)
     except InputError as error:
         print(f"Input error: {error}", file=sys.stderr)
         return 2
     if args.format == "json":
         print(json.dumps(report, ensure_ascii=True, indent=2))
+    elif args.format == "html":
+        from .html_report import render_html
+        print(render_html(report, tables))
     else:
         print(f"PlateAudit: {report['status']} ({report['issue_count']} findings)")
         for item in report["issues"]:

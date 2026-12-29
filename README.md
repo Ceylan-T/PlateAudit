@@ -19,6 +19,16 @@ For machine-readable results append `--format json`; use `--plate-size 384` for 
 
 Install from a checked-out copy with `python -m pip install .`, then use the `plateaudit` command. This version is not published on PyPI.
 
+## Visual report
+
+Generate a self-contained report (exit 1 is expected for this fixture):
+
+```bash
+python -m plateaudit --plan examples/wrong-plate/plan.csv --execution examples/wrong-plate/execution.csv --observed examples/wrong-plate/observed.csv --format html > report.html
+```
+
+Open `report.html` in a browser. Each run/plate pair has a correctly-sized plate map with distinct **finding**, **no finding**, **skipped**, and **no data** states. Active wells link to a row-by-row table of planned, recorded and observed measurements, finding codes and evidence. The summary includes issue counts and SHA-256 input fingerprints. No JavaScript, external fonts, analytics or network assets are used; all record-derived text is escaped. The HTML includes the original sample and value fields, so keep it local or share only with an authorized audience. The existing text and JSON formats, schema v1, and exit codes are unchanged.
+
 ## Three input contracts
 
 All files are CSV, UTF-8 (optionally BOM), with a header and one record per row. All examples are fictional.
@@ -60,7 +70,7 @@ The audit checks consistency against supplied data, not truthfulness of those da
 python -m unittest discover -s tests -v
 ```
 
-The suite covers normalized aliases, cross-plate/run isolation, multichannel/index observations, duplicate records, missing receipts, failed/skipped status, incorrect sample IDs, blanks versus zeros, malformed inputs, wrong-plate evidence and the real CLI exit codes/read-only contract. Local verification was on Python 3.12; CI is configured for 3.10–3.13.
+The suite covers normalized aliases, cross-plate/run isolation, multichannel/index observations, duplicate records, missing receipts, failed/skipped status, incorrect sample IDs, blanks versus zeros, malformed inputs, wrong-plate evidence the real CLI exit codes/read-only contract, HTML geometry and cross-plate isolation, evidence links, report determinism, and escaping untrusted input. Local verification was on Python 3.12; CI is configured for 3.10–3.13.
 
 ## Related projects
 
