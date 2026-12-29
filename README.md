@@ -29,6 +29,30 @@ python -m plateaudit --plan examples/wrong-plate/plan.csv --execution examples/w
 
 Open `report.html` in a browser. Each run/plate pair has a correctly-sized plate map with distinct **finding**, **no finding**, **skipped**, and **no data** states. Active wells link to a row-by-row table of planned, recorded and observed measurements, finding codes and evidence. The summary includes issue counts and SHA-256 input fingerprints. No JavaScript, external fonts, analytics or network assets are used; all record-derived text is escaped. The HTML includes the original sample and value fields, so keep it local or share only with an authorized audience. The existing text and JSON formats, schema v1, and exit codes are unchanged.
 
+## Wide CSV import with raw-cell provenance
+
+If the source is a wide table (one record per well, multiple explicitly mapped measurement columns), normalize it **before** auditing. The importer never reads the plan or execution records: an observation's run and plate must come from the export itself or from an independently obtained manifest value. Do not copy those identities from the experimental plan to make files join.
+
+```bash
+python -m plateaudit normalize-wide --input examples/wide/source.csv --manifest examples/wide/manifest.json --out-dir imported
+python -m plateaudit --plan examples/wrong-plate/plan.csv --execution examples/wrong-plate/execution.csv --observed imported/observed.csv --format html > report.html
+# Exit 1 is expected: the source really says P2, not the planned P1.
+```
+
+The new output directory will contain `observed.csv` (compatible with the existing audit) and `provenance.json`. The importer validates the entire input before creating the directory and never overwrites an existing output path. Input files are untouched; imperfect provenance or a filesystem write failure returns 2 rather than success. For a write failure, use a new output path after checking any partial files.
+
+### Manifest contract (`plateaudit.wide-import.v1`)
+
+- `plate_size`: 96 or 384, `well_column`: exact source header.
+- `identity`: both `run_id` and `plate_id` each specify `{"column": "header"}`, `{"value": "independent identifier"}`, or both (must agree in every record). A missing or conflicting identity is rejected; no inferred identity, guessed label, or plan-fill fallback.
+- `measurements`: explicit list of `{"column": "header", "channel": "x", "read_index": 1}`. Every column and channel/read-index pair must be unique. All measurements, including zeros and blanks, are preserved, in raw column order.
+- Optional `sample_column`: independent observed sample identity; if absent or blank, the normalized sample remains blank.
+- Optional `ignore_columns`: exact list of headers not to import. Every source column must be assigned exactly once, so unmapped measurements cannot be dropped silently.
+
+Provenance sidecar schema `plateaudit.import-provenance.v1` identifies the exact raw source, manifest and normalized bytes by SHA-256. Each normalized record-end line links to a source data-record number (1-based, excluding the header), physical source record-end line, original well, raw column name and 1-based column index, and whether each run/plate identity came from the export or an independent manifest value. A source record spanning multiple physical lines is located at its end line rather than the logical record number. Verify the normalized SHA-256 before using these links; the existing JSON v1 audit does not automatically load the sidecar.
+
+This generic adapter is intentionally explicit, not a proprietary instrument-format parser. It cannot establish that a source or manifest is truthful; independent identity and careful provenance remain necessary.
+
 ## Three input contracts
 
 All files are CSV, UTF-8 (optionally BOM), with a header and one record per row. All examples are fictional.
@@ -70,7 +94,7 @@ The audit checks consistency against supplied data, not truthfulness of those da
 python -m unittest discover -s tests -v
 ```
 
-The suite covers normalized aliases, cross-plate/run isolation, multichannel/index observations, duplicate records, missing receipts, failed/skipped status, incorrect sample IDs, blanks versus zeros, malformed inputs, wrong-plate evidence the real CLI exit codes/read-only contract, HTML geometry and cross-plate isolation, evidence links, report determinism, and escaping untrusted input. Local verification was on Python 3.12; CI is configured for 3.10–3.13.
+The suite covers normalized aliases, cross-plate/run isolation, multichannel/index observations, duplicate records, missing receipts, failed/skipped status, incorrect sample IDs, blanks versus zeros, malformed inputs, wrong-plate evidence the real CLI exit codes/read-only contract, HTML geometry and cross-plate isolation, evidence links, report determinism, escaping untrusted input, independent wide-import identity, exact raw-cell locators, manifest conflicts and no-overwrite output behavior. Local verification was on Python 3.12; CI is configured for 3.10–3.13.
 
 ## Related projects
 

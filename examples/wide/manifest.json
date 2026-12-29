@@ -1,0 +1,13 @@
+{
+  "schema": "plateaudit.wide-import.v1",
+  "plate_size": 96,
+  "identity": {
+    "run_id": {"column": "export_run"},
+    "plate_id": {"column": "export_plate"}
+  },
+  "well_column": "well",
+  "measurements": [
+    {"column": "signal_x", "channel": "x", "read_index": 1},
+    {"column": "signal_y", "channel": "y", "read_index": 1}
+  ]
+}

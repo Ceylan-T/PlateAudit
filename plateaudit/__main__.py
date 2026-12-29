@@ -8,7 +8,11 @@ from .audit import SHAPES, InputError, audit_with_rows
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description="Read-only plate plan/execution/observation audit.")
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0] == "normalize-wide":
+        from .normalize import main as normalize_main
+        return normalize_main(argv[1:])
+    p = argparse.ArgumentParser(description="Read-only plate plan/execution/observation audit. Use normalize-wide --help for the importer.")
     p.add_argument("--version", action="version", version=__version__)
     p.add_argument("--plan", required=True)
     p.add_argument("--execution", required=True)
