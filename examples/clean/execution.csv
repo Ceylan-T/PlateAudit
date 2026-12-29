@@ -1,0 +1,3 @@
+run_id,plate_id,well,sample_id,status
+R,P1,A01,S1,success
+R,P2,A01,S2,skipped

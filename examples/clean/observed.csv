@@ -1,0 +1,2 @@
+run_id,plate_id,well,channel,read_index,value,sample_id
+R,P1,a1,x,1,0,S1
