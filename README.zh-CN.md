@@ -53,7 +53,19 @@ python -m plateaudit --plan examples/wrong-plate/plan.csv --execution examples/w
 - 可选 `sample_column`：独立观测的样本标识。缺少该字段或值为空时，规范化后的样本标识保持空白。
 - 可选 `ignore_columns`：明确列出不导入的列。每个源文件列必须且只能分配一次，避免静默丢弃未映射的测量值。
 
-来源追踪文件使用 `plateaudit.import-provenance.v1` 模式，通过 SHA-256 精确标识原始文件、manifest 和规范化文件的字节内容。规范化 CSV 中每条记录的结束行关联到原始数据记录号（从 1 开始，不包含表头）、原始物理记录结束行、原始孔位、原始列名、从 1 开始的列号，以及 Run/Plate 标识的来源（导出文件或独立清单值）。跨越多行的源记录使用其物理结束行定位，而非逻辑记录编号。使用这些关联之前，请验证规范化文件的 SHA-256；现有 JSON v1 对账功能不会自动载入该来源追踪文件。
+来源追踪文件使用 `plateaudit.import-provenance.v1` 模式，通过 SHA-256 精确标识原始文件、manifest 和规范化文件的字节内容。规范化 CSV 中每条记录的结束行关联到原始数据记录号（从 1 开始，不包含表头）、原始物理记录结束行、原始孔位、原始列名、从 1 开始的列号，以及 Run/Plate 标识的来源（导出文件或独立清单值）。跨越多行的源记录使用其物理结束行定位，而非逻辑记录编号。默认 JSON v1 对账不会自动载入该来源追踪文件。依赖原始单元格位置之前，请使用下方的可选验证。
+
+### 验证问题证据，追溯到原始导出文件
+
+完成上述示例导入后，使用三份原始文件重新验证导入过程，而不是直接相信来源追踪文件中声明的哈希值或位置：
+
+```bash
+python -m plateaudit --plan examples/wrong-plate/plan.csv --execution examples/wrong-plate/execution.csv --observed imported/observed.csv --format html --provenance imported/provenance.json --raw-source examples/wide/source.csv --import-manifest examples/wide/manifest.json > verified.html
+```
+
+三个溯源参数需要同时提供。PlateAudit 使用提供的原始 CSV 和 manifest 的精确字节重新运行导入，逐一比较来源追踪文件的字段与单元格映射，将重建后的 CSV 哈希与本次对账的 CSV 哈希核对，并验证每条观测记录恰好对应一个原始位置。原始 CSV 和 manifest 的文件名需与导入时记录的文件名一致。数据不匹配、溯源文件被篡改或过期、原始文件变动、孔板规格不一致，均视为输入错误（退出码 2，不生成报告）。不会重写任何文件。
+
+验证通过后，HTML 中的观测与问题显示原始记录结束行及列；文本报告也为问题证据显示原始位置。使用相同参数并指定 `--format json` 可得到 `plateaudit.report.v2`，包含经过验证的导入元数据，并为每条观测证据添加 `raw_cell` 字段。不提供这些参数时，默认 JSON v1 及原有文本/HTML 输出保持不变。验证证明的是可复现性，**不**证明数据来源真实、清单内容可信或实验具备科学有效性。
 
 这是显式配置的通用适配器，而非针对某种专有仪器格式的解析器。它无法证明原始数据或清单本身真实，因此独立标识与严谨的来源追踪仍然十分重要。
 
@@ -98,7 +110,7 @@ python -m plateaudit --plan examples/wrong-plate/plan.csv --execution examples/w
 python -m unittest discover -s tests -v
 ```
 
-测试覆盖孔位别名规范化、跨孔板与 Run 隔离、多通道/多次观测、重复记录、缺少回执、失败/跳过状态、样本错配、空白与零值区分、非法输入、错板证据、真实 CLI 的退出码与只读契约、HTML 孔板几何与多板隔离、证据链接、输出确定性、不可信文本转义、宽表导入的独立标识、原始单元格定位、清单冲突和禁止覆盖输出。当前在 Python 3.12 完成本地验证，CI 配置覆盖 Python 3.10–3.13。
+测试覆盖孔位别名规范化、跨孔板与 Run 隔离、多通道/多次观测、重复记录、缺少回执、失败/跳过状态、样本错配、空白与零值区分、非法输入、错板证据、真实 CLI 的退出码与只读契约、HTML 孔板几何与多板隔离、证据链接、输出确定性、不可信文本转义、宽表导入的独立标识、原始单元格定位、清单冲突、禁止覆盖输出、可复现的原始单元格证据链接，以及拒绝过期或篡改的溯源信息。当前在 Python 3.12 完成本地验证，CI 配置覆盖 Python 3.10–3.13。
 
 ## 相关项目
 

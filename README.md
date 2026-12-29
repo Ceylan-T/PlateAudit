@@ -51,7 +51,19 @@ The new output directory will contain `observed.csv` (compatible with the existi
 - Optional `sample_column`: independent observed sample identity; if absent or blank, the normalized sample remains blank.
 - Optional `ignore_columns`: exact list of headers not to import. Every source column must be assigned exactly once, so unmapped measurements cannot be dropped silently.
 
-Provenance sidecar schema `plateaudit.import-provenance.v1` identifies the exact raw source, manifest and normalized bytes by SHA-256. Each normalized record-end line links to a source data-record number (1-based, excluding the header), physical source record-end line, original well, raw column name and 1-based column index, and whether each run/plate identity came from the export or an independent manifest value. A source record spanning multiple physical lines is located at its end line rather than the logical record number. Verify the normalized SHA-256 before using these links; the existing JSON v1 audit does not automatically load the sidecar.
+Provenance sidecar schema `plateaudit.import-provenance.v1` identifies the exact raw source, manifest and normalized bytes by SHA-256. Each normalized record-end line links to a source data-record number (1-based, excluding the header), physical source record-end line, original well, raw column name and 1-based column index, and whether each run/plate identity came from the export or an independent manifest value. A source record spanning multiple physical lines is located at its end line rather than the logical record number. The default v1 audit does not load the sidecar. Use the opt-in verification below before relying on raw cell locations.
+
+### Verify evidence back to the raw export
+
+After importing the example above, reproduce the import from all three original files instead of trusting a sidecar's claimed hashes or locators:
+
+```bash
+python -m plateaudit --plan examples/wrong-plate/plan.csv --execution examples/wrong-plate/execution.csv --observed imported/observed.csv --format html --provenance imported/provenance.json --raw-source examples/wide/source.csv --import-manifest examples/wide/manifest.json > verified.html
+```
+
+Supply all three provenance options together. PlateAudit re-runs the importer on the exact supplied source and manifest bytes, compares every sidecar field and cell mapping, checks the audited CSV digest against the reproduced output, and verifies one-to-one coverage of every observed record. The file basenames of the source and manifest must match those recorded at import. A mismatch, stale/tampered sidecar, changed source/manifest or mismatched plate size is an input error (exit 2, no report). No files are rewritten.
+
+When verified, HTML displays raw record-end line and column for observations and findings; text includes the locator for finding evidence. Use `--format json` with the same options to get `plateaudit.report.v2`, which includes verified import metadata and adds `raw_cell` to each observation evidence item. The default, without these options, remains JSON v1 and the original text/HTML. Verification checks reproducibility, **not** source authenticity, manifest truthfulness or scientific validity.
 
 This generic adapter is intentionally explicit, not a proprietary instrument-format parser. It cannot establish that a source or manifest is truthful; independent identity and careful provenance remain necessary.
 
@@ -96,7 +108,7 @@ The audit checks consistency against supplied data, not truthfulness of those da
 python -m unittest discover -s tests -v
 ```
 
-The suite covers normalized aliases, cross-plate/run isolation, multichannel/index observations, duplicate records, missing receipts, failed/skipped status, incorrect sample IDs, blanks versus zeros, malformed inputs, wrong-plate evidence, the real CLI exit codes/read-only contract, HTML geometry and cross-plate isolation, evidence links, report determinism, escaping untrusted input, independent wide-import identity, exact raw-cell locators, manifest conflicts and no-overwrite output behavior. Local verification was on Python 3.12; CI is configured for 3.10–3.13.
+The suite covers normalized aliases, cross-plate/run isolation, multichannel/index observations, duplicate records, missing receipts, failed/skipped status, incorrect sample IDs, blanks versus zeros, malformed inputs, wrong-plate evidence, the real CLI exit codes/read-only contract, HTML geometry and cross-plate isolation, evidence links, report determinism, escaping untrusted input, independent wide-import identity, exact raw-cell locators, manifest conflicts, no-overwrite output behavior, reproducible source-to-finding links and rejection of tampered/stale provenance. Local verification was on Python 3.12; CI is configured for 3.10–3.13.
 
 ## Related projects
 

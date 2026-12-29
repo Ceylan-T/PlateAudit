@@ -48,7 +48,12 @@ def _status(rows, findings):
     return "clear", "No finding"
 
 
-def _entries(rows):
+def _raw_label(cell):
+    return (f"Raw cell: record end line {cell['raw_record_end_line']}, "
+            f"column {cell['raw_column_index']} ({cell['raw_column']}) · well {cell['raw_well']}")
+
+
+def _entries(rows, raw_cells=None):
     if not rows:
         return '<span class="soft">—</span>'
     result = []
@@ -60,7 +65,9 @@ def _entries(rows):
             extra += f" · {row.status}"
         if row.value is not None:
             extra += f" · {'blank' if not row.value.strip() else row.value}"
-        result.append(f"<li>{_e(sample + extra)}<span class='evidence'>{_e(label)}</span></li>")
+        raw = (raw_cells or {}).get(row.line) if row.source == "observed" else None
+        origin = f"<span class='evidence'>{_e(_raw_label(raw))}</span>" if raw else ""
+        result.append(f"<li>{_e(sample + extra)}<span class='evidence'>{_e(label)}</span>{origin}</li>")
     return "<ul>" + "".join(result) + "</ul>"
 
 
@@ -74,13 +81,18 @@ def _findings(issues):
                        if "channel" in identity else "")
         evidence = ", ".join(f"{e['source']}:{e['line']} ({e['original_well']})"
                              for e in issue["evidence"])
+        raw = "".join(f"<span class='evidence'>{_e(_raw_label(e['raw_cell']))}</span>"
+                      for e in issue["evidence"] if "raw_cell" in e)
         content.append(f"<li><strong>{_e(issue['code'])}</strong>{_e(measurement)}"
-                       f"<br>{_e(issue['message'])}<span class='evidence'>{_e(evidence)}</span></li>")
+                       f"<br>{_e(issue['message'])}<span class='evidence'>{_e(evidence)}</span>{raw}</li>")
     return "<ul>" + "".join(content) + "</ul>"
 
 
 def render_html(report, tables):
     """Render a report from the same audited input snapshot, escaping every data value."""
+    imported = report.get("import_provenance")
+    raw_cells = ({link["normalized_record_end_line"]: link for link in imported["links"]}
+                 if imported else None)
     plate_size = report["plate_size"]
     nr, nc = SHAPES[plate_size]
     wells = defaultdict(list)
@@ -161,13 +173,21 @@ def render_html(report, tables):
             state, text = _status(rows, items)
             parts.append(f"<tr id='well-{pi}-{well}'><th scope='row'>{well}<br><span class='badge {state}'>{_e(text)}</span></th>")
             for source in ("plan", "execution", "observed"):
-                parts.append("<td>" + _entries([row for row in rows if row.source == source]) + "</td>")
+                parts.append("<td>" + _entries([row for row in rows if row.source == source], raw_cells) + "</td>")
             parts.append("<td>" + _findings(items) + "</td></tr>")
         parts.append("</tbody></table></div></section>")
     parts.append("<section class='panel'><h2>Input provenance</h2><p class='soft'>SHA-256 hashes identify the exact input bytes.</p><ul class='source'>")
     for role, meta in report["inputs"].items():
         parts.append(f"<li><strong>{_e(role)}</strong>: {_e(meta['file'])} · {meta['rows']} records<br>"
                      f"<code>{_e(meta['sha256'])}</code></li>")
+    if imported:
+        parts.append("</ul><h3>Reproduced wide import</h3><p class='soft'>The supplied source, manifest "
+                     "and cell map reproduce the exact audited CSV; this does not establish their truthfulness.</p>"
+                     "<ul class='source'>")
+        for key in ("source", "manifest", "sidecar"):
+            meta = imported[key]
+            parts.append(f"<li><strong>{_e(key)}</strong>: {_e(meta['file'])}<br>"
+                         f"<code>{_e(meta['sha256'])}</code></li>")
     parts.append("</ul></section><footer>Generated locally by PlateAudit. Reports contain identifiers; "
                  "store and share them with the same care as the underlying input files.</footer></main></body></html>")
     return "".join(parts)
