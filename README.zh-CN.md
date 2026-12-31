@@ -6,6 +6,31 @@
 
 普通的表连接操作可能把数值合理的读数悄悄归到错误的孔板。PlateAudit 按规范化标识符关联数据，同时报告不匹配的两侧记录，并提供原始输入行证据及文件 SHA-256 哈希。它不会自动修复、重新映射或修改源记录。
 
+## 跨快照对比
+
+比较独立保存的两组三份计划、执行和观测 CSV，不修改原始文件：
+
+```bash
+python -m plateaudit compare \
+  --baseline-plan examples/clean/plan.csv \
+  --baseline-execution examples/clean/execution.csv \
+  --baseline-observed examples/clean/observed.csv \
+  --plan examples/wrong-plate/plan.csv \
+  --execution examples/wrong-plate/execution.csv \
+  --observed examples/wrong-plate/observed.csv \
+  --format html > snapshot.html
+```
+
+在本地浏览器打开 `snapshot.html`；此合成示例预期退出码为 1。可按文件角色和文本筛选变化。不使用 `--format html` 时输出 JSON（`plateaudit.snapshot-diff.v1`）。如果两份快照均为 384 孔，添加 `--plate-size 384`。对两份快照均进行原有完整输入校验和审计。
+
+- 按归一化后的 run、plate、well、channel、read_index 精确匹配（执行按孔匹配）。不同 run 或 plate 不合并。忽略坐标别名、行顺序差异，不推断或自动修正标识。
+- 针对变化键列出所有适用变化及两侧记录，并包含原 CSV 记录结束行。新增、移除、重复键歧义分别报告；即使重复记录没有改变，也不任意配对。
+- 样本元数据、执行状态和观测数值分别比较。以精确的有限十进制数比较，不使用浮点近似或四舍五入；例如 1.0 和 1.00 数值相同但表示形式不同。空白不是零。
+- 按问题代码和归一化标识比较问题条数，附两侧证据。问题条数下降不代表已解决（记录可能缺失）。保留两侧文件指纹和原始审计问题数。
+- 可在各侧验证宽表导入来源：基线使用 `--baseline-provenance`、`--baseline-raw-source`、`--baseline-import-manifest` 三个参数；当前使用 `--provenance`、`--raw-source`、`--import-manifest` 三个参数。各侧三个参数必须同时提供。验证成功的观测变化记录包含重新生成的原始单元格定位信息。
+
+退出码 **0**：未发现变化或歧义键（不代表原审计无问题）；**1**：检测到变化、歧义键或审计问题条数变化；**2**：输入错误、来源验证失败或参数无效。报告含原始标识、数值、证据，请本地妥善保存。这是数据一致性工具，不做科学解读或数据修正。
+
 ## 快速开始
 
 需要 Python 3.10 或更高版本。在仓库根目录直接运行，无须安装：

@@ -6,6 +6,31 @@
 
 A normal table join can silently attach a plausible reading to the wrong plate. PlateAudit joins by normalized identities, reports both sides of a mismatch, and includes input-row evidence and file SHA-256 hashes. It never fixes, remaps or modifies the source records.
 
+## Snapshot comparison
+
+Compare two independently retained triples of plan, execution and observed CSV files. No files are modified:
+
+```bash
+python -m plateaudit compare \
+  --baseline-plan examples/clean/plan.csv \
+  --baseline-execution examples/clean/execution.csv \
+  --baseline-observed examples/clean/observed.csv \
+  --plan examples/wrong-plate/plan.csv \
+  --execution examples/wrong-plate/execution.csv \
+  --observed examples/wrong-plate/observed.csv \
+  --format html > snapshot.html
+```
+
+Open `snapshot.html` locally; the synthetic example intentionally exits 1. Use the role selector and text filter to inspect changes. Without `--format html`, a JSON report (`plateaudit.snapshot-diff.v1`) prints to stdout. Select `--plate-size 384` for both snapshots if needed. Both runs use the existing input validation and complete audit.
+
+- Exact normalized keys across snapshots: run, plate, well, channel, read index (execution is per well). Different run/plate identities do not match. Coordinate aliases and row ordering are ignored; no inferred identity or automatic remapping.
+- Each changed key reports all applicable changes and both sides' rows, with source record-end lines. Added/removed records and ambiguous duplicate keys are distinct. Duplicates are never paired, even if repeated unchanged.
+- Sample metadata and execution status are separate from observed numeric changes. Compare finite decimals exactly, without binary floats or rounding; e.g., 1.0 and 1.00 are equal numerically but different representations. Blank differs from zero.
+- Findings are compared by code and normalized identity, with counts and source evidence on each side. A decreased count is not evidence of resolution (the record may be absent). Both snapshots' file hashes and original finding counts remain visible.
+- Optional wide-import verification on each side: give `--baseline-provenance`, `--baseline-raw-source` and `--baseline-import-manifest` together for the baseline; give `--provenance`, `--raw-source` and `--import-manifest` together for the current snapshot. Verified changed observed rows include the reproduced raw cell locators.
+
+Exit **0**: no detected changes or ambiguous keys (not necessarily a clean audit); **1**: detected differences, ambiguous keys or finding-count changes; **2**: malformed input, provenance verification failure or invalid arguments. Reports include original identifiers, values and evidence: keep them local. This is a data-consistency tool, not an interpretation or correction engine.
+
 ## Quick start
 
 Requires Python 3.10 or later. From the repository root, no installation needed:
