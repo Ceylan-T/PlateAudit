@@ -6,6 +6,27 @@
 
 A normal table join can silently attach a plausible reading to the wrong plate. PlateAudit joins by normalized identities, reports both sides of a mismatch, and includes input-row evidence and file SHA-256 hashes. It never fixes, remaps or modifies the source records.
 
+## Archive quality dashboard
+
+Audit multiple independently retained normalized CSV triples. Repeated exact bytes are skipped; differing snapshots that contain the same run/plate are explicitly identified.
+
+```bash
+python -m plateaudit batch \
+  --triple examples/clean/plan.csv examples/clean/execution.csv examples/clean/observed.csv \
+  --triple examples/wrong-plate/plan.csv examples/wrong-plate/execution.csv examples/wrong-plate/observed.csv \
+  --format html > archive.html
+```
+
+Open `archive.html` locally (exit 1 expected for this synthetic example). The dashboard shows an issue-code × snapshot heatmap. Click any positive count to filter the source evidence; use snapshot, code and text filters together. Expand each snapshot for coverage, per-run/plate counts and original file fingerprints. Without the HTML option, JSON (`plateaudit.archive-report.v1`) is printed.
+
+- The order is the supplied triple order, not chronology. Identical SHA-256 triples are counted only once, even with different filenames; subsequent positions of distinct triples retain their original supplied index. Different triples with overlapping run/plate identities are flagged as overlapping snapshots, not counted as independent runs. Finding totals are snapshot counts, never empirical rates.
+- Role coverage separates records with unique normalized identities and duplicate-key ambiguity.
+- For every planned measurement identity, classify duplicate plans first; otherwise report missing, ambiguous, success, skipped or failed terminal receipt. Among unique planned keys with a unique success receipt only, distinguish missing observation, duplicate observation, blank value and nonblank value. A nonblank field does not certify correctness. No data are inferred, filled or corrected.
+- Each snapshot uses the full original audit and retains original findings and source line evidence. Zero for an issue code means no such finding in that snapshot, not guaranteed coverage. This archive mode consumes normalized CSV only; verify wide-import provenance with the existing individual audit command first.
+- One plate geometry per batch (default 96; use `--plate-size 384` where applicable). Limits: 64 supplied triples, 64 MiB input bytes, 100,000 input records, 64 MiB maximum output. Repeated imports count toward the input limits.
+
+Exit **0**: all supplied audited snapshots clean, **1**: findings, **2**: invalid input. Duplicate imports and overlap metadata are informational. Reports include original identifiers, file names, hashes and line evidence; keep local or share only with authorized recipients.
+
 ## Snapshot comparison
 
 Compare two independently retained triples of plan, execution and observed CSV files. No files are modified:

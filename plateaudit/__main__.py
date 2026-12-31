@@ -15,7 +15,10 @@ def main(argv=None):
     if argv and argv[0] == "compare":
         from .compare import main as compare_main
         return compare_main(argv[1:])
-    p = argparse.ArgumentParser(description="Read-only plate plan/execution/observation audit. Use normalize-wide --help for the importer, or compare --help for snapshot comparison.")
+    if argv and argv[0] == "batch":
+        from .batch import main as batch_main
+        return batch_main(argv[1:])
+    p = argparse.ArgumentParser(description="Read-only plate plan/execution/observation audit. Use normalize-wide --help for the importer, compare --help for snapshot comparison, or batch --help for archive QA.")
     p.add_argument("--version", action="version", version=__version__)
     p.add_argument("--plan", required=True)
     p.add_argument("--execution", required=True)

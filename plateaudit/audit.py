@@ -63,10 +63,10 @@ def _required_value(row, key):
     return value
 
 
-def read_table(path: Path, role: str, plate_size: int):
+def read_table(path: Path, role: str, plate_size: int, *, raw: bytes | None = None):
     """Read one CSV and preserve physical-line evidence and input file digest."""
     try:
-        raw = path.read_bytes()
+        raw = path.read_bytes() if raw is None else raw
         reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""), strict=True)
         fields = reader.fieldnames
         if not fields or len(set(fields)) != len(fields) or not set(REQUIRED[role]) <= set(fields):
