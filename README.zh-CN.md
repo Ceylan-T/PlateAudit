@@ -27,6 +27,61 @@ python -m plateaudit batch \
 
 退出码 **0**：已审计快照均无发现；**1**：有发现；**2**：输入无效。重复导入和重叠仅为提示信息。报告包含原始标识、文件名、摘要及行证据，请保留在本地或仅与有权限者共享。
 
+## 归档文件字节完整性核验
+
+对账通过并不能保证之后的归档 CSV 未被修改。为明确列出的文件三元组
+生成清单，将清单独立保留，之后核对列出的原始字节，不修改文件。
+这是本地完整性检查，并非签名或证书。SHA-256 摘要遵循
+[安全散列算法标准](https://csrc.nist.gov/pubs/fips/180-4/upd1/final)。
+
+在仓库根目录的 POSIX Shell 中运行以下示例：先把已有的合成示例复制到
+新建临时目录，仅在**一次性副本**尾部追加一个换行符，原始示例保持不变。
+如果 Shell 遇到非零退出码就停止，请逐条执行。
+
+```bash
+demo="$(mktemp -d)"
+demo="$(cd "$demo" && pwd -P)"
+mkdir "$demo/archive"
+cp examples/clean/plan.csv examples/clean/execution.csv examples/clean/observed.csv "$demo/archive/"
+python -m plateaudit archive seal --root "$demo/archive" \
+  --triple plan.csv execution.csv observed.csv > "$demo/manifest.json"
+python -m plateaudit archive verify --root "$demo/archive" \
+  --manifest "$demo/manifest.json" --format html > "$demo/verified.html"
+printf '\n' >> "$demo/archive/observed.csv"
+python -m plateaudit archive verify --root "$demo/archive" \
+  --manifest "$demo/manifest.json" --format html > "$demo/changed.html"
+printf 'Demo files: %s\n' "$demo"
+```
+
+在打印的临时目录打开 `verified.html`、`changed.html`。
+初次核验退出码为 **0**，字节改变后退出码为 **1**，并指出观测 CSV 副本
+与清单不符。示例只改变归档副本，不修改原始数据及保存的清单。
+即使改动不影响解析后的值，也会改变原始字节摘要。
+
+- Seal 在一个 `--root` 下接收一个或多个明确指定的
+  `--triple RELATIVE_PLAN RELATIVE_EXECUTION RELATIVE_OBSERVED`，
+  使用同一套现有坐标规格（`--plate-size 96` 或 `384`）。
+  每个路径为根目录下的相对 POSIX 路径，不猜测文件名。
+  清单格式为 `plateaudit.archive-manifest.v1`。请使用独立访问权限保管，
+  不把可被任意编辑的清单视为可信时间戳或签名。
+- Verify 读取指定清单和根目录，不搜索、不修复文件。核对**已列出**
+  角色及路径的文件字节，报告匹配、缺失或改变的证据。默认 JSON 格式
+  `plateaudit.archive-verification.v1` 或独立 HTML 报告均为只读，
+  未列出的文件不在核验范围内。不重新执行对账或宽表导入溯源核验。
+- Seal 退出码 **0** 表示清单生成成功，即使其中记录的对账存在发现。
+  Verify 退出码 **0** 表示列出文件全部匹配；**1** 表示缺失或不匹配；
+  **2** 表示输入无效、不安全、不可读或参数有误。均不能证明源文件真实、
+  测量有效或物理操作成功。
+- 安全读取要求 POSIX 描述符相对打开及禁止跟随链接能力（已在 Linux
+  测试；Windows 不支持；macOS 尚未测试）。拒绝路径祖先或末端的符号链接、
+  硬链接、inode 别名、特殊文件、不安全相对路径及可检测的并发变化。
+  使用真实绝对根路径（macOS 的 `/tmp` 和 `/var` 可能是符号链接）。
+  最多 4,096 个相对路径，各不超过 4,096 字符，文件总量 64 MiB，
+  清单输入 1 MiB。不保证目录原子快照。
+- 不要在归档正在被修改时核验。只使用获授权的本地目录及可信清单。
+  输出可能包含私有路径、标识或指纹，请妥善保管。Shell 重定向可能覆盖文件，
+  示例使用新建目录避免意外覆盖。
+
 ## 跨快照对比
 
 比较独立保存的两组三份计划、执行和观测 CSV，不修改原始文件：

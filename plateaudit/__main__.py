@@ -18,7 +18,10 @@ def main(argv=None):
     if argv and argv[0] == "batch":
         from .batch import main as batch_main
         return batch_main(argv[1:])
-    p = argparse.ArgumentParser(description="Read-only plate plan/execution/observation audit. Use normalize-wide --help for the importer, compare --help for snapshot comparison, or batch --help for archive QA.")
+    if argv and argv[0] == "archive":
+        from .archive_cli import main as archive_main
+        return archive_main(argv[1:])
+    p = argparse.ArgumentParser(description="Read-only plate plan/execution/observation audit. Use normalize-wide --help for the importer, compare --help for snapshot comparison, batch --help for archive QA, or archive --help for archive byte fixity.")
     p.add_argument("--version", action="version", version=__version__)
     p.add_argument("--plan", required=True)
     p.add_argument("--execution", required=True)

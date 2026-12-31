@@ -27,6 +27,70 @@ Open `archive.html` locally (exit 1 expected for this synthetic example). The da
 
 Exit **0**: all supplied audited snapshots clean, **1**: findings, **2**: invalid input. Duplicate imports and overlap metadata are informational. Reports include original identifiers, file names, hashes and line evidence; keep local or share only with authorized recipients.
 
+## Archive byte-integrity verification
+
+A clean reconciliation report is not a guarantee that an archived CSV remains
+unchanged. Create a manifest of explicit file triples, preserve that manifest
+separately, and verify the listed bytes later without modifying them. This is a
+local integrity check, not a signature or certificate. SHA-256 fingerprints
+follow the [Secure Hash Standard](https://csrc.nist.gov/pubs/fips/180-4/upd1/final).
+
+Run the following POSIX-shell demo from the repository root. It copies the
+existing synthetic fixture into a freshly generated temporary directory and
+appends a single newline **only to the throwaway copy**, leaving the fixtures
+untouched. Use each command individually if your shell stops on nonzero exit.
+
+```bash
+demo="$(mktemp -d)"
+demo="$(cd "$demo" && pwd -P)"
+mkdir "$demo/archive"
+cp examples/clean/plan.csv examples/clean/execution.csv examples/clean/observed.csv "$demo/archive/"
+python -m plateaudit archive seal --root "$demo/archive" \
+  --triple plan.csv execution.csv observed.csv > "$demo/manifest.json"
+python -m plateaudit archive verify --root "$demo/archive" \
+  --manifest "$demo/manifest.json" --format html > "$demo/verified.html"
+printf '\n' >> "$demo/archive/observed.csv"
+python -m plateaudit archive verify --root "$demo/archive" \
+  --manifest "$demo/manifest.json" --format html > "$demo/changed.html"
+printf 'Demo files: %s\n' "$demo"
+```
+
+Open `verified.html` and `changed.html` in the printed demo directory.
+The initial verification exits **0**. After the byte change, the second exits
+**1** and identifies the copied observed CSV as mismatched. The demonstration
+changes only the archive copy, not the source data or the saved manifest.
+Even a change that does not alter interpreted values changes the byte digest.
+
+- Seal accepts one or more explicit `--triple RELATIVE_PLAN RELATIVE_EXECUTION
+  RELATIVE_OBSERVED` groups under one `--root`, and uses the existing common
+  plate geometry (`--plate-size 96` or `384`). Each path is a relative POSIX
+  path inside the root, not an inferred filename. The manifest is
+  `plateaudit.archive-manifest.v1`. Preserve it with independent access controls;
+  do not treat any user-editable manifest as a trusted timestamp or signature.
+- Verification reads the specified manifest and root, without searching for or
+  correcting files. It compares the **listed** role/path bytes and reports
+  matching, missing or changed evidence. The JSON form
+  (`plateaudit.archive-verification.v1`, default) or standalone HTML output is
+  read-only; extra unlisted files are outside the scope. Verification does
+  not re-run reconciliation or verify wide-import provenance.
+- Seal exit **0** means the manifest was produced, even if its recorded audit
+  contains findings. Verify exit **0** means all listed bytes match; **1**
+  means missing or mismatched evidence; **2** means invalid/unsafe/unreadable
+  input or invalid options. None of these establishes that files are authentic,
+  measurements are valid, or the physical process succeeded.
+- Secure reader limits: POSIX descriptor-relative open and no-follow support
+  required (tested on Linux; Windows unsupported; not yet tested on macOS).
+  Symlink ancestors or leaves, hardlinks, inode aliases, special files, unsafe
+  relative paths and detectable concurrent changes are rejected. Use a real
+  absolute root path (on macOS `/tmp` and `/var` can be symlinks). Up to 4,096
+  relative paths, each at most 4,096 characters, 64 MiB aggregate file bytes,
+  and 1 MiB manifest input. This is not an atomic directory snapshot.
+- Do not verify an archive being actively modified. Only use authorized
+  local directories and trusted manifests. Exported manifests/reports can
+  include private file paths, identifiers or fingerprints. Keep them private.
+  Shell redirection replaces files; the fresh demo directory avoids accidental
+  replacement.
+
 ## Snapshot comparison
 
 Compare two independently retained triples of plan, execution and observed CSV files. No files are modified:
