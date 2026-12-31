@@ -108,6 +108,11 @@ class RelocatedArchiveTests(unittest.TestCase):
         with self.assertRaises(InputError):
             seal(self.second, [TRIPLE])
 
+    def test_unclaimed_extra_files_do_not_change_manifest_verification(self):
+        (self.second / "unclaimed.txt").write_text("unrelated synthetic bytes")
+        self.assertEqual(verify(self.second, self.manifest)["status"], "matching")
+        self.assertEqual(seal(self.second, [TRIPLE]), self.manifest)
+
     def test_symlink_leaf_or_directory_refused(self):
         if not hasattr(os,"symlink"):
             self.skipTest("no symlink support")
